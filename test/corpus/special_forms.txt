@@ -159,8 +159,8 @@ If
     condition: (call
       name: (symbol)
       argument: (call
-        name: (symbol)
-        argument: (symbol)
+        name: (unquote
+          (symbol))
         argument: (integer_literal))
       argument: (integer_literal))
     then: (call
@@ -351,7 +351,6 @@ The
           (core_types)
           (symbol))))
     expr: (symbol)))
-
 
 ============================================
 Match

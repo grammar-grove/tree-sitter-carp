@@ -1,590 +1,395 @@
 const core_types = [
-  'Bool',
-  'Byte',
-  'Char',
-  'Int',
-  'Long',
-  'Float',
-  'Double',
-  'Vector2',
-  'Vector3',
-  'VectorN',
-  'String',
-  'Pattern',
-  'Array',
-  'Map',
-  'Maybe',
-  'Result',
-  'Id',
-  'Ptr',
-]
+  "Bool",
+  "Byte",
+  "Char",
+  "Int",
+  "Long",
+  "Float",
+  "Double",
+  "Vector2",
+  "Vector3",
+  "VectorN",
+  "String",
+  "Pattern",
+  "Array",
+  "Map",
+  "Maybe",
+  "Result",
+  "Id",
+  "Ptr",
+];
 
 module.exports = grammar({
-  name: 'carp',
+  name: "carp",
 
   // Hey, you, writting more code to this, if you gonna put more itens here
   // it better be token, or things get messy.
-  extras: $ => [/\s/, ',', $.line_comment], //$.doc,
+  extras: ($) => [/\s/, ",", $.line_comment], //$.doc,
 
-  conflicts: $ => [],
+  conflicts: ($) => [],
 
-  supertypes: $ => [
-    $._special_forms,
-    $._literals,
-    $._shorthand,
-    $._defs,
-  ],
+  supertypes: ($) => [$._special_forms, $._literals, $._shorthand, $._defs],
 
-  word: $ => $.symbol,
+  word: ($) => $.symbol,
 
   rules: {
-    source_file: $ => repeat($._expr),
+    source_file: ($) => repeat($._expr),
 
-    line_comment: $ => token(seq(';', /.*/)),
+    line_comment: ($) => token(seq(";", /.*/)),
 
-    _expr: $ => choice(
-      $._special_forms,
-      $._literals,
-      $._shorthand,
-      $._identifier,
-      $._defs,
-      $._specials,
-      $.call,
-      $.array,
-      $.map,
-      $.register,
-      $.hidden,
-      $.doc,
-      $.signature,
-      $.private,
-    ),
+    _expr: ($) =>
+      choice(
+        $._special_forms,
+        $._literals,
+        $._shorthand,
+        $._identifier,
+        $._defs,
+        $._specials,
+        $.call,
+        $.array,
+        $.map,
+        $.register,
+        $.hidden,
+        $.doc,
+        $.signature,
+        $.private,
+        $.static_array,
+      ),
 
+    static_array: ($) => seq("$[", repeat(field("item", $._expr)), "]"),
 
-    call: $ => seq(
-      '(',
-      field('name', $._call_name),
-      optional(repeat(field('argument', $._expr))),
-      ')'
-    ),
+    call: ($) => seq("(", field("name", $._call_name), optional(repeat(field("argument", $._expr))), ")"),
 
-    _call_name: $ => choice($._identifier, $.short_fn_ref),
+    // A list's head may be any expression: `((fn [x] x) 1)`, `'("")`.
+    _call_name: ($) => $._expr,
 
-    array: $ => seq(
-      '[',
-      optional(repeat(field('item', $._expr))),
-      ']',
-    ),
+    array: ($) => seq("[", optional(repeat(field("item", $._expr))), "]"),
 
-    map: $ => seq(
-      '{',
-      optional(repeat(
+    map: ($) => seq("{", optional(repeat(seq(field("key", $._expr), field("value", $._expr)))), "}"),
+
+    hidden: ($) => seq("(", "hidden", field("path", $._identifier), ")"),
+
+    doc: ($) =>
+      seq("(", "doc", field("path", choice($._identifier, $.unquote)), repeat1(field("doc_str", $._expr)), ")"),
+
+    signature: ($) => seq("(", "sig", field("path", $._identifier), "(", field("signature", $.interface_fn), ")", ")"),
+
+    private: ($) => seq("(", "private", field("path", $._identifier), ")"),
+
+    register: ($) =>
+      seq(
+        "(",
+        "register",
+        field("name", $._defs_name),
+        seq(field("type", choice($.type, $._shorthand)), optional(field("value_name", $._expr))),
+        ")",
+      ),
+
+    _special_forms: ($) =>
+      choice($.fn, $.let, $.do, $.if, $.while, $.use, $.with, $.ref, $.address, $.set, $.the, $.match),
+
+    fn: ($) => seq("(", "fn", field("parameters", $._parameters), optional(field("body", $._expr)), ")"),
+
+    _parameters: ($) => choice($._identifier, $.parameters, $.quote, $.short_quote, $.quasiquote, $.unquote, $.call),
+
+    parameters: ($) => seq("[", repeat(field("parameter", choice($._identifier, $.unquote, $.unquote_splicing))), "]"),
+
+    let: ($) => seq("(", "let", field("pairs", $._let_pairs), repeat(field("body", $._expr)), ")"),
+
+    _let_pairs: ($) => choice($._identifier, $.call, $.pairs, $.quote, $.short_quote, $.quasiquote, $.unquote),
+
+    pairs: ($) => seq("[", repeat(seq(field("var", $._expr), field("value", $._expr))), "]"),
+
+    do: ($) => seq("(", "do", repeat(field("expr", $._expr)), ")"),
+
+    if: ($) => seq("(", "if", field("condition", $._expr), field("then", $._expr), field("else", $._expr), ")"),
+
+    while: ($) => seq("(", "while", field("condition", $._expr), optional(field("body", $._expr)), ")"),
+
+    use: ($) => seq("(", "use", field("module", $._use_module), ")"),
+
+    with: ($) => seq("(", "with", field("module", $._use_module), repeat(field("expr", $._expr)), ")"),
+
+    _use_module: ($) =>
+      choice(
+        alias($.symbol, $.module_symbol),
+        alias($.scoped_identifier, $.scoped_module),
+        $.quote,
+        $.short_quote,
+        $.call,
+      ),
+
+    ref: ($) => seq("(", "ref", optional($._expr), ")"),
+
+    address: ($) => seq("(", "address", $._expr, ")"),
+
+    set: ($) => seq("(", "set!", field("variable", $._expr), field("value", $._expr), ")"),
+
+    the: ($) => seq("(", "the", field("type", $.type), field("expr", $._expr), ")"),
+
+    match: ($) => seq("(", "match", field("expr", $._expr), optional(repeat($.match_case)), ")"),
+
+    match_case: ($) => seq(field("case", $._expr), field("body", $._expr)),
+
+    _defs: ($) =>
+      choice($.def, $.defn, $.definterface, $.defmacro, $.defndynamic, $.defmodule, $.deftype, $.deftemplate),
+
+    def: ($) => seq("(", "def", field("name", $._defs_name), field("value", $._expr), ")"),
+
+    defn: ($) =>
+      seq(
+        "(",
+        "defn",
+        field("name", $._defs_name),
+        field("parameters", $._parameters),
+        optional(field("body", $._expr)),
+        ")",
+      ),
+
+    definterface: ($) =>
+      seq(
+        "(",
+        "definterface",
+        field("name", $._defs_name),
+        choice(field("value", $._identifier), field("signature", $._sig)),
+        ")",
+      ),
+
+    _sig: ($) => choice($.quote, $.short_quote, seq("(", $.interface_fn, ")")),
+
+    defmacro: ($) =>
+      seq(
+        "(",
+        "defmacro",
+        field("name", $._defs_name),
+        field("parameters", $._parameters),
+        optional(field("body", $._expr)),
+        ")",
+      ),
+
+    defndynamic: ($) =>
+      seq(
+        "(",
+        "defndynamic",
+        field("name", $._defs_name),
+        field("parameters", $._parameters),
+        optional(field("body", $._expr)),
+        ")",
+      ),
+
+    defmodule: ($) => seq("(", "defmodule", field("name", $._defmodule_name), repeat(field("item", $._expr)), ")"),
+
+    _defmodule_name: ($) => choice(alias($.symbol, $.module_symbol), $.quote, $.short_quote, $.unquote),
+
+    deftype: ($) =>
+      seq(
+        "(",
+        "deftype",
+        $._deftype_names,
+        choice($._deftype_struct, repeat(choice($._deftype_enum1, $._deftype_enum2, $.unquote, $.unquote_splicing))),
+        ")",
+      ),
+
+    _deftype_struct: ($) =>
+      seq(
+        "[",
+        repeat(choice(seq(field("field", $._field), field("type", choice($.type, $.unquote))), $.unquote_splicing)),
+        "]",
+      ),
+
+    _deftype_enum1: ($) =>
+      seq(
+        "(",
+        field("variant", alias($.symbol, $.variant_symbol)),
+        "[",
+        repeat(field("fields", choice($._field, alias(choice(...core_types), $.core_types), $._scoped_type))),
+        "]",
+        ")",
+      ),
+
+    _deftype_enum2: ($) => alias($.symbol, $.variant_symbol),
+
+    _deftype_names: ($) =>
+      choice(
+        field("name", alias($.symbol, $.type_symbol)),
+        field("name", $.unquote),
         seq(
-          field('key', $._expr),
-          field('value',  $._expr),
-        )
-      )),
-      '}',
-    ),
+          "(",
+          field("name", choice(alias($.symbol, $.type_symbol), $.unquote)),
+          repeat(field("generic_type", choice(alias($.symbol, $.generic_symbol), $.unquote, $.unquote_splicing))),
+          ")",
+        ),
+      ),
 
-    hidden: $ => seq(
-      '(',
-      'hidden',
-      field('path', $._identifier),
-      ')',
-    ),
+    _field: ($) => choice(alias($.symbol, $.field_symbol), $.call, $.quote, $.short_quote),
 
-    doc: $ => seq(
-      '(',
-      'doc',
-      field('path', $._identifier),
-      field('doc_str', $.str_literal),
-      ')',
-    ),
-
-    signature: $ => seq(
-      '(',
-      'sig',
-      field('path', $._identifier),
-      '(',
-      field('signature', $.interface_fn),
-      ')',
-      ')',
-    ),
-
-    private: $ => seq(
-      '(',
-      'private',
-      field('path', $._identifier),
-      ')',
-    ),
-
-    register: $ => seq(
-      '(',
-      'register',
-      field('name', $._defs_name),
+    deftemplate: ($) =>
       seq(
-        field('type', choice($.type, $._shorthand)),
-        optional(field('value_name', $._expr)),
+        "(",
+        "deftemplate",
+        field("name", $._defs_name),
+        field("type", $.type),
+        field("declaration", $._deftemplate_str),
+        field("definition", $._deftemplate_str),
+        ")",
       ),
-      ')',
-    ),
 
-    _special_forms: $ => choice(
-      $.fn,
-      $.let,
-      $.do,
-      $.if,
-      $.while,
-      $.use,
-      $.with,
-      $.ref,
-      $.address,
-      $.set,
-      $.the,
-      $.match,
-    ),
+    _deftemplate_str: ($) => choice($.str_literal, $.pattern_literal, $.quote, $.short_quote),
 
-    fn: $ => seq(
-      '(',
-      'fn',
-      field('parameters', $._parameters),
-      optional(field('body', $._expr)),
-      ')',
-    ),
-
-    _parameters: $ => choice(
-      $._identifier,
-      $.parameters,
-      $.quote,
-      $.short_quote,
-    ),
-
-    parameters: $ => seq(
-      '[',
-      optional(repeat(field('parameter', $._identifier))),
-      ']'
-    ),
-
-    let: $ => seq(
-      '(',
-      'let',
-      field('pairs', $._let_pairs),
-      optional(field('body', $._expr)),
-      ')',
-    ),
-
-    _let_pairs: $ => choice(
-      $._identifier, $.call, $.pairs, $.quote, $.short_quote,
-    ),
-
-    pairs: $ => seq(
-      '[',
-      repeat(seq(
-        field('var', $._expr),
-        field('value', $._expr),
-      )),
-      ']'
-    ),
-
-    do: $ => seq(
-      '(',
-      'do',
-      repeat(field('expr', $._expr)),
-      ')',
-    ),
-
-    if: $ => seq(
-      '(',
-      'if',
-      field('condition', $._expr),
-      field('then', $._expr),
-      field('else', $._expr),
-      ')',
-    ),
-
-    while: $ => seq(
-      '(',
-      'while',
-      field('condition', $._expr),
-      optional(field('body', $._expr)),
-      ')',
-    ),
-
-    use: $ => seq(
-      '(',
-      'use',
-      field('module', $._use_module),
-      ')',
-    ),
-
-    with: $ => seq(
-      '(',
-      'with',
-      field('module', $._use_module),
-      repeat(field('expr', $._expr)),
-      ')',
-    ),
-
-    _use_module: $ => choice(
-      alias($.symbol, $.module_symbol),
-      alias($.scoped_identifier, $.scoped_module),
-      $.quote,
-      $.short_quote,
-      $.call,
-    ),
-
-    ref: $ => seq(
-      '(',
-      'ref',
-      optional($._expr),
-      ')',
-    ),
-
-    address: $ => seq(
-      '(',
-      'address',
-      $._expr,
-      ')',
-    ),
-
-    set: $ => seq(
-      '(',
-      'set!',
-      field('variable', $._expr),
-      field('value', $._expr),
-      ')',
-    ),
-
-    the: $ => seq(
-      '(',
-      'the',
-      field('type', $.type),
-      field('expr', $._expr),
-      ')',
-    ),
-
-    match: $ => seq(
-      '(',
-      'match',
-      field('expr', $._expr),
-      optional(repeat($.match_case)),
-      ')',
-    ),
-
-    match_case: $ => seq(
-      field('case', $._expr),
-      field('body', $._expr),
-    ),
-
-    _defs: $ => choice(
-      $.def,
-      $.defn,
-      $.definterface,
-      $.defmacro,
-      $.defndynamic,
-      $.defmodule,
-      $.deftype,
-      $.deftemplate,
-    ),
-
-    def: $ => seq(
-      '(',
-      'def',
-      field('name', $._defs_name),
-      field('value', $._expr),
-      ')',
-    ),
-
-    defn: $ => seq(
-      '(',
-      'defn',
-      field('name', $._defs_name),
-      field('parameters', $._parameters),
-      optional(field('body', $._expr)),
-      ')',
-    ),
-
-    definterface: $ => seq(
-      '(',
-      'definterface',
-      field('name', $._defs_name),
-      choice(
-        field('value', $._identifier),
-        field('signature', $._sig),
-      ),
-      ')',
-    ),
-
-    _sig: $ => choice(
-      $.quote, $.short_quote,
-      seq('(', $.interface_fn,')')
-    ),
-
-    defmacro: $ => seq(
-      '(',
-      'defmacro',
-      field('name', $._defs_name),
-      field('parameters', $._parameters),
-      optional(field('body', $._expr)),
-      ')',
-    ),
-
-    defndynamic: $ => seq(
-      '(',
-      'defndynamic',
-      field('name', $._defs_name),
-      field('parameters', $._parameters),
-      optional(field('body', $._expr)),
-      ')',
-    ),
-
-    defmodule: $ => seq(
-      '(',
-      'defmodule',
-      field('name', $._defmodule_name),
-      repeat(field('item', $._expr)),
-      ')',
-    ),
-
-    _defmodule_name: $ => choice(
-      alias($.symbol, $.module_symbol), $.quote, $.short_quote,
-    ),
-
-    deftype: $ => seq(
-      '(',
-      'deftype',
-      $._deftype_names,
-      choice(
-        $._deftype_struct,
-        repeat($._deftype_enum1),
-        repeat($._deftype_enum2),
-      ),
-      ')',
-    ),
-
-    _deftype_struct: $ => seq(
-      '[',
-      repeat(seq(
-        field('field', $._field),
-        field('type', $.type),
-      )),
-      ']',
-    ),
-
-    _deftype_enum1: $ => seq(
-      '(',
-      field('variant', alias($.symbol, $.variant_symbol)),
-      '[',
-      repeat(field('fields', $._field)),
-      ']',
-      ')',
-    ),
-
-    _deftype_enum2: $ => alias($.symbol, $.variant_symbol),
-
-    _deftype_names: $ => choice(
-      field('name', alias($.symbol, $.type_symbol)),
-      seq(
-        '(',
-        field('name', alias($.symbol, $.type_symbol)),
-        optional(repeat(field('generic_type', alias($.symbol, $.generic_symbol)))),
-        ')',
-      ),
-    ),
-
-    _field: $ => choice(
-      alias($.symbol, $.field_symbol), $.call, $.quote, $.short_quote,
-    ),
-
-    deftemplate: $ => seq(
-      '(',
-      'deftemplate',
-      field('name', $._defs_name),
-      field('type', $.type),
-      field('declaration', $._deftemplate_str),
-      field('definition', $._deftemplate_str ),
-      ')',
-    ),
-
-    _deftemplate_str: $ => choice(
-      $.str_literal, $.pattern_literal, $.quote, $.short_quote,
-    ),
-
-    _defs_name: $ => choice(
-      $._identifier, $.quote, $.short_quote
-    ),
+    _defs_name: ($) => choice($._identifier, $.quote, $.short_quote, $.unquote),
 
     // Specials
-    _specials: $ => choice(
-      $.quote,
-    ),
+    _specials: ($) => choice($.quote, $.quasiquote, $.unquote, $.unquote_splicing),
 
-    quote: $ => seq(
-      '(',
-      'quote',
-      $._expr,
-      ')'
-    ),
+    quasiquote: ($) => seq("`", $._expr),
 
-    _shorthand: $ => choice(
-      $.short_ref,
-      $.short_copy,
-      $.short_fn_ref,
-      $.short_quote,
-    ),
+    unquote: ($) => seq("%", $._expr),
 
-    short_ref: $ => seq('&', $._expr),
+    unquote_splicing: ($) => seq("%@", $._expr),
 
-    short_copy: $ => seq('@', $._expr),
+    quote: ($) => seq("(", "quote", $._expr, ")"),
 
-    short_fn_ref: $ => seq('~', $._expr),
+    _shorthand: ($) => choice($.short_ref, $.short_copy, $.short_fn_ref, $.short_quote),
 
-    short_quote: $ => seq('\'', $._expr),
+    short_ref: ($) => seq("&", $._expr),
+
+    short_copy: ($) => seq("@", $._expr),
+
+    short_fn_ref: ($) => seq("~", $._expr),
+
+    short_quote: ($) => seq("'", $._expr),
 
     // Extras
-    type: $ => choice(
-      alias(choice(...core_types), $.core_types),
-      $.complex_type,
-      $.symbol,
-    ),
+    type: ($) => choice(alias(choice(...core_types), $.core_types), $.complex_type, $.symbol, $._scoped_type),
 
-    complex_type: $ => seq(
-      '(',
-      repeat(choice(
-        alias(choice(...core_types), $.core_types),
-        $.complex_type,
-        $.symbol,
-        $.interface_fn,
-        $.static_lifetime,
-      )),
-      ')',
-    ),
+    _scoped_type: ($) =>
+      choice(
+        alias($.scoped_identifier, $.scoped_type),
+        // A core type name can head a path: `Pattern.MatchResult`.
+        alias($._core_scoped_identifier, $.scoped_type),
+      ),
 
-    interface_fn: $ => seq(
-      choice('Fn', 'λ'),
-      field('type_parameters', choice($._type_parameters)),
-      field('return_type', choice($._shorthand, $.type)),
-    ),
+    _core_scoped_identifier: ($) =>
+      seq(field("path", alias(choice(...core_types), $.module_symbol)), ".", $._identifier),
 
-    _type_parameters: $ => choice(
-      alias($.symbol, $.type_symbol),
-      $.call,
-      $.type_parameters,
-      $.quote,
-      $.short_quote,
-    ),
+    complex_type: ($) =>
+      seq(
+        "(",
+        repeat(
+          choice(
+            alias(choice(...core_types), $.core_types),
+            $.complex_type,
+            $.symbol,
+            $._scoped_type,
+            $.unquote,
+            $.interface_fn,
+            $.static_lifetime,
+          ),
+        ),
+        ")",
+      ),
 
-    static_lifetime: $ => 'StaticLifetime',
+    interface_fn: ($) =>
+      seq(
+        choice("Fn", "λ"),
+        field("type_parameters", choice($._type_parameters)),
+        field("return_type", choice($._shorthand, $.type)),
+      ),
 
-    type_parameters: $ => seq(
-      '[',
-      repeat(choice($.type, $._shorthand)),
-      ']',
-    ),
+    _type_parameters: ($) => choice(alias($.symbol, $.type_symbol), $.call, $.type_parameters, $.quote, $.short_quote),
+
+    static_lifetime: ($) => "StaticLifetime",
+
+    type_parameters: ($) => seq("[", repeat(choice($.type, $._shorthand)), "]"),
 
     // Literals
-    _literals: $ => choice(
-      $.unit,
-      $.str_literal,
-      $.char_literal,
-      $.pattern_literal,
-      $.bool_literal,
-      $.integer_literal,
-      $.float_literal,
-    ),
-
-    integer_literal: $ => token(seq(
-      optional('-'),
+    _literals: ($) =>
       choice(
-        /0x[0-9a-fA-F]+/,
-        /0x[0-9a-fA-F]+l/,
-        /0b[01]+/,
-        /0b[01]+l/,
-        /0b[01]+b/,
-        /[0-9][0-9]*/,
-        /[0-9][0-9]*l/,
-        /[0-9][0-9]*b/,
+        $.unit,
+        $.str_literal,
+        $.char_literal,
+        $.pattern_literal,
+        $.bool_literal,
+        $.integer_literal,
+        $.float_literal,
       ),
-    )),
 
-    float_literal: $ => token(seq(
-      optional('-'),
-      choice(
-        /[0-9][0-9]*f/,
-        /[0-9][0-9]*\.[0-9][0-9]*f?/,
+    integer_literal: ($) =>
+      token(
+        seq(
+          optional("-"),
+          choice(
+            /0x[0-9a-fA-F]+/,
+            /0x[0-9a-fA-F]+l/,
+            /0b[01]+/,
+            /0b[01]+l/,
+            /0b[01]+b/,
+            /[0-9][0-9]*/,
+            /[0-9][0-9]*l/,
+            /[0-9][0-9]*b/,
+          ),
+        ),
       ),
-    )),
 
-    bool_literal: $ => choice('true', 'false'),
+    float_literal: ($) => token(seq(optional("-"), choice(/[0-9][0-9]*f/, /[0-9][0-9]*\.[0-9][0-9]*f?/))),
 
-    str_literal: $ => seq(
-      '"',
-      repeat(choice(
-        /[^"\\$]+/,
-        // $._ignore,
-        $.escape_sequence,
-        $.meta_symbol,
-        // /\s/,
-        // /./,
-      )),
-      token.immediate('"'),
-    ),
+    bool_literal: ($) => choice("true", "false"),
 
-    char_literal: $ => seq(
-      '\\',
-      choice(
-        $.escape_sequence,
-        /\s/,
-        /./,
-      )
-    ),
+    str_literal: ($) =>
+      seq(
+        '"',
+        repeat(choice(token.immediate(prec(1, /[^"\\$]+/)), token.immediate("$"), $.escape_sequence, $.meta_symbol)),
+        token.immediate('"'),
+      ),
 
-    pattern_literal: $ => seq(
-      '#"',
-      repeat(choice(
-        token.immediate(/[^"]+/),
-        // $._ignore,
-        // $.escape_sequence,
-        // /\s/,
-        // /./,
-      )),
-      '"',
-    ),
+    char_literal: ($) =>
+      seq(
+        "\\",
+        choice(
+          // Stops short of a delimiter, so that `\\)` is a backslash and a paren.
+          alias($._char_escape, $.escape_sequence),
+          token.immediate(choice("space", "tab", "newline", "return", "backspace", "formfeed")),
+          token.immediate(/u[0-9a-fA-F]{4}/),
+          token.immediate(/\s/),
+          token.immediate(/./),
+        ),
+      ),
 
-    meta_symbol: $ => token.immediate(/\$[^({\[\]})"'@&|`;.,~#\s\\:][^({\[\]})"'@&|`;.,~#\s\\]*/),
+    pattern_literal: ($) => seq('#"', repeat(token.immediate(prec(1, /([^"\\]|\\(.|\n))+/))), '"'),
 
-    escape_sequence: $ => token.immediate(
-      choice(
-        /\\[^xu]/,
-        /\\u[0-9a-fA-F]{4}/,
-        /\\u{[0-9a-fA-F]+}/,
-        /\\x[0-9a-fA-F]{2}/
-      )
-    ),
+    meta_symbol: ($) => token.immediate(/\$[^({\[\]})"'@&|`;.,~#\s\\:][^({\[\]})"'@&|`;.,~#\s\\]*/),
 
-    unit: $ => '()',
+    escape_sequence: ($) =>
+      token.immediate(choice(/\\[^xu]/, /\\u[0-9a-fA-F]{4}/, /\\u\{[0-9a-fA-F]+\}/, /\\x[0-9a-fA-F]{2}/)),
 
-    _identifier: $ => choice($.keyword, $.symbol, $.scoped_identifier),
+    _char_escape: ($) => token.immediate(/\\([^xu\s()\[\]{},]|u[0-9a-fA-F]{4}|u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2})/),
 
-    scoped_identifier: $ => prec(1, seq(
-      field('path', choice(
-        $.scoped_identifier,
-        alias($.symbol, $.module_symbol),
-        alias($.keyword, $.module_keyword)
-      )),
-      '.',
-      $._identifier
-    )),
+    unit: ($) => "()",
 
-    keyword: $ => /:[^({\[\]})"'@&|`;.,~#\s\\]/,
-    symbol: $ => /[^({\[\]})"'@&|`;.,~#\s\\:][^({\[\]})"'@&|`;.,~#\s\\]*/,
-  }
+    _identifier: ($) => choice($.keyword, $.symbol, $.scoped_identifier),
+
+    scoped_identifier: ($) =>
+      prec(
+        1,
+        seq(
+          field(
+            "path",
+            choice($.scoped_identifier, alias($.symbol, $.module_symbol), alias($.keyword, $.module_keyword)),
+          ),
+          ".",
+          $._identifier,
+        ),
+      ),
+
+    keyword: ($) => /:[^({\[\]})"'@&|`;.,~#\s\\]*/,
+    symbol: ($) => /[^({\[\]})"'@&|`;.,~#\s\\:%][^({\[\]})"'@&|`;.,~#\s\\]*/,
+  },
 });
 
 function sepBy1(sep, rule) {
-  return seq(rule, repeat(seq(sep, rule)))
+  return seq(rule, repeat(seq(sep, rule)));
 }
 
 function sepBy(sep, rule) {
-  return optional(sepBy1(sep, rule))
+  return optional(sepBy1(sep, rule));
 }

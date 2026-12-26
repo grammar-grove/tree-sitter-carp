@@ -272,7 +272,6 @@ Defmacro
     name: (symbol)
     parameters: (parameters
       parameter: (keyword)
-      parameter: (symbol)
       parameter: (symbol))
     body: (call
       name: (symbol)

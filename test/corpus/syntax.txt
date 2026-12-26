@@ -1,0 +1,233 @@
+============================================
+Dollar signs and semicolons in strings
+============================================
+
+"a $ b ; c"
+"$"
+"$x ; y"
+
+---
+
+(source_file
+  (str_literal)
+  (str_literal)
+  (str_literal
+    (meta_symbol)))
+
+============================================
+Braced unicode escape
+============================================
+
+"\u{1F600}"
+
+---
+
+(source_file
+  (str_literal
+    (escape_sequence)))
+
+============================================
+Named and punctuation char literals
+============================================
+
+(a \space \newline \return \backspace \formfeed \u03a0 \, \\)
+
+---
+
+(source_file
+  (call
+    (symbol)
+    (char_literal)
+    (char_literal)
+    (char_literal)
+    (char_literal)
+    (char_literal)
+    (char_literal)
+    (char_literal)
+    (char_literal)))
+
+============================================
+Static array
+============================================
+
+$[1 2 3]
+
+---
+
+(source_file
+  (static_array
+    (integer_literal)
+    (integer_literal)
+    (integer_literal)))
+
+============================================
+Expression in call head
+============================================
+
+((fn [x] x) 1)
+((the (Fn [Int] Int) f) 2)
+'("")
+
+---
+
+(source_file
+  (call
+    (fn
+      (parameters
+        (symbol))
+      (symbol))
+    (integer_literal))
+  (call
+    (the
+      (type
+        (complex_type
+          (interface_fn
+            (type_parameters
+              (type
+                (core_types)))
+            (type
+              (core_types)))))
+      (symbol))
+    (integer_literal))
+  (short_quote
+    (call
+      (str_literal))))
+
+============================================
+Doc with several strings
+============================================
+
+(doc f "one" "two" ("three " false))
+
+---
+
+(source_file
+  (doc
+    (symbol)
+    (str_literal)
+    (str_literal)
+    (call
+      (str_literal)
+      (bool_literal))))
+
+============================================
+Quasiquote and unquote
+============================================
+
+(defmacro m [name props]
+  `(deftype (%name %@props)
+     %(f props)))
+`(defmodule %name (defn %f [] %x))
+
+---
+
+(source_file
+  (defmacro
+    (symbol)
+    (parameters
+      (symbol)
+      (symbol))
+    (quasiquote
+      (deftype
+        (unquote
+          (symbol))
+        (unquote_splicing
+          (symbol))
+        (unquote
+          (call
+            (symbol)
+            (symbol))))))
+  (quasiquote
+    (defmodule
+      (unquote
+        (symbol))
+      (defn
+        (unquote
+          (symbol))
+        (parameters)
+        (unquote
+          (symbol))))))
+
+============================================
+Dotted and core type names
+============================================
+
+(register f (Fn [Pattern.MatchResult] Wrap.Nested) "f")
+(deftype P [desc String inner (Maybe M.Q)])
+
+---
+
+(source_file
+  (register
+    (symbol)
+    (type
+      (complex_type
+        (interface_fn
+          (type_parameters
+            (type
+              (scoped_type
+                (module_symbol)
+                (symbol))))
+          (type
+            (scoped_type
+              (module_symbol)
+              (symbol))))))
+    (str_literal))
+  (deftype
+    (type_symbol)
+    (field_symbol)
+    (type
+      (core_types))
+    (field_symbol)
+    (type
+      (complex_type
+        (core_types)
+        (scoped_type
+          (module_symbol)
+          (symbol))))))
+
+============================================
+Sum type with core types and mixed variants
+============================================
+
+(deftype J N (B [Bool]) (S [String]))
+
+---
+
+(source_file
+  (deftype
+    (type_symbol)
+    (variant_symbol)
+    (variant_symbol)
+    (core_types)
+    (variant_symbol)
+    (core_types)))
+
+============================================
+Let with two body expressions
+============================================
+
+(let [a 1] (f a) 0)
+
+---
+
+(source_file
+  (let
+    (pairs
+      (symbol)
+      (integer_literal))
+    (call
+      (symbol)
+      (symbol))
+    (integer_literal)))
+
+============================================
+Escapes in pattern literals
+============================================
+
+#"a\"b\\d"
+
+---
+
+(source_file
+  (pattern_literal))
